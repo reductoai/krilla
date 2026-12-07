@@ -1188,7 +1188,11 @@ impl TagTree {
         }
 
         let mut struct_elem = struct_elems.indirect(root_ref).start::<StructElement>();
-        struct_elem.kind(StructRole::Document);
+        if sc.serialize_settings().pdf_version() >= PdfVersion::Pdf20 {
+            struct_elem.kind_2(StructRole2::Document, sc.pdf2_ns.ssn_ref);
+        } else {
+            struct_elem.kind(StructRole::Document);
+        }
         struct_elem.parent(struct_tree_ref);
         if let Some(lang) = &self.lang {
             if sc.serialize_settings().pdf_version() >= PdfVersion::Pdf14 {
