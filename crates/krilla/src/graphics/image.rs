@@ -197,17 +197,26 @@ impl Eq for ImageRepr {}
 pub struct Image(Arc<ImageRepr>);
 
 impl Image {
+    // Patched: a file whose header reads but whose pixels do not decode (a truncated PNG)
+    // is refused here, so the caller can drop that one image. Upstream defers the error
+    // to `Document::finish`, which then fails the whole PDF. With `rayon` on this waits for
+    // the decode, so images decode one at a time.
+    fn decoded(repr: ImageRepr) -> Result<Image, String> {
+        repr.inner.wait().as_ref().map_err(Clone::clone)?;
+        Ok(Self(Arc::new(repr)))
+    }
+
     /// Create a new bitmap image from a `.png` file.
     pub fn from_png(data: Data, interpolate: bool) -> Result<Image, String> {
         let hash = data.as_ref().sip_hash();
         let metadata = png_metadata(data.as_ref())?;
 
-        Ok(Self(Arc::new(ImageRepr {
+        Self::decoded(ImageRepr {
             inner: Deferred::new(move || decode_png(data.as_ref())),
             metadata,
             sip: hash,
             interpolate,
-        })))
+        })
     }
 
     /// Create a new bitmap image from a `.jpg` file.
@@ -215,12 +224,12 @@ impl Image {
         let hash = data.as_ref().sip_hash();
         let metadata = jpeg_metadata(data.as_ref())?;
 
-        Ok(Self(Arc::new(ImageRepr {
+        Self::decoded(ImageRepr {
             inner: Deferred::new(move || decode_jpeg(data)),
             metadata,
             sip: hash,
             interpolate,
-        })))
+        })
     }
 
     /// Create a new bitmap image from a `.jpg` file with custom ICC profile.
@@ -236,12 +245,12 @@ impl Image {
             icc_profile.and_then(|d| get_icc_profile_type(d.as_ref(), metadata.color_space));
         metadata.icc = icc_profile;
 
-        Ok(Self(Arc::new(ImageRepr {
+        Self::decoded(ImageRepr {
             inner: Deferred::new(move || decode_jpeg(data)),
             metadata,
             sip: hash,
             interpolate,
-        })))
+        })
     }
 
     /// Create a new bitmap image from a `.gif` file.
@@ -249,12 +258,12 @@ impl Image {
         let hash = data.as_ref().sip_hash();
         let metadata = gif_metadata(data.as_ref())?;
 
-        Ok(Self(Arc::new(ImageRepr {
+        Self::decoded(ImageRepr {
             inner: Deferred::new(move || decode_gif(data)),
             metadata,
             sip: hash,
             interpolate,
-        })))
+        })
     }
 
     /// Create a new bitmap image from a `.webp` file.
@@ -264,12 +273,12 @@ impl Image {
         let hash = data.as_ref().sip_hash();
         let metadata = webp_metadata(data.as_ref())?;
 
-        Ok(Self(Arc::new(ImageRepr {
+        Self::decoded(ImageRepr {
             inner: Deferred::new(move || decode_webp(data)),
             metadata,
             sip: hash,
             interpolate,
-        })))
+        })
     }
 
     /// Create a new image from a custom image.
