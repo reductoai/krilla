@@ -26,6 +26,7 @@ pub struct Metadata {
     pub(crate) creation_date: Option<DateTime>,
     pub(crate) text_direction: Option<TextDirection>,
     pub(crate) page_layout: Option<PageLayout>,
+    pub(crate) pdfua: Option<(i32, i32)>,
 }
 
 impl Metadata {
@@ -34,6 +35,12 @@ impl Metadata {
         Self {
             ..Default::default()
         }
+    }
+
+    /// Claim PDF/UA `part` of revision `rev` (`pdfuaid` in XMP) and show the title as the window's.
+    pub fn pdfua(mut self, part: i32, rev: i32) -> Self {
+        self.pdfua = Some((part, rev));
+        self
     }
 
     /// The title of the document.
@@ -140,6 +147,9 @@ impl Metadata {
     ) {
         if let Some(title) = &self.title {
             xmp.title([(None, title.as_str())]);
+        }
+        if let Some((part, rev)) = self.pdfua {
+            xmp.pdfua_part(part).pdfua_rev(rev);
         }
 
         if let Some(description) = &self.description {
