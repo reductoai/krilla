@@ -32,6 +32,8 @@ mod path;
 mod text;
 mod util;
 
+pub use image::release_images;
+
 /// Settings that should be applied when converting a SVG.
 #[derive(Copy, Clone, Debug)]
 pub struct SvgSettings {
