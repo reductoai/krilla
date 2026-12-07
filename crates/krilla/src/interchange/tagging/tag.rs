@@ -202,6 +202,10 @@ impl TagId {
 pub enum ListNumbering {
     /// No numbering.
     None,
+    /// An unordered list with unspecified bullets. PDF 2.0+.
+    Unordered,
+    /// An ordered list with unspecified numbering. PDF 2.0+.
+    Ordered,
     /// Solid circular bullets.
     Disc,
     /// Open circular bullets.
@@ -224,6 +228,8 @@ impl ListNumbering {
     pub(crate) fn to_pdf(self) -> pdf_writer::types::ListNumbering {
         match self {
             ListNumbering::None => pdf_writer::types::ListNumbering::None,
+            ListNumbering::Unordered => pdf_writer::types::ListNumbering::Unordered,
+            ListNumbering::Ordered => pdf_writer::types::ListNumbering::Ordered,
             ListNumbering::Disc => pdf_writer::types::ListNumbering::Disc,
             ListNumbering::Circle => pdf_writer::types::ListNumbering::Circle,
             ListNumbering::Square => pdf_writer::types::ListNumbering::Square,

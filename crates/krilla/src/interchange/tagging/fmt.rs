@@ -338,6 +338,8 @@ impl Output for ListNumbering {
     fn output_indent(&self, f: &mut impl std::fmt::Write, _: Indent) -> std::fmt::Result {
         match self {
             ListNumbering::None => write!(f, "None"),
+            ListNumbering::Unordered => write!(f, "Unordered"),
+            ListNumbering::Ordered => write!(f, "Ordered"),
             ListNumbering::Disc => write!(f, "Disc"),
             ListNumbering::Circle => write!(f, "Circle"),
             ListNumbering::Square => write!(f, "Square"),
