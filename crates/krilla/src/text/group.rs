@@ -94,10 +94,12 @@ where
 
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        #[allow(clippy::too_many_arguments)]
         fn func<U>(
             g: &U,
             context_color: rgb::Color,
             previous_range: Option<Range<usize>>,
+            next_range: Option<Range<usize>>,
             forbid_invalid_codepoints: bool,
             mut font_container: RefMut<FontContainer>,
             text: &str,
@@ -132,8 +134,12 @@ where
             // to have a valid codepoint mapping. So in this case, we still add the codepoints
             // to each glyph in the cluster, this will result in worse copy-pasting in viewers
             // that don't support `ActualText`.
+            // Patched: a span over several characters (a whole run, not one cluster) leaves its
+            // first glyph out of the CMAP, since `ActualText` carries the text.
+            let long_span = next_range.as_ref() == Some(&range) && text.chars().count() > 1;
             if !incompatible_codepoint
                 && (previous_range != Some(range.clone()) || forbid_invalid_codepoints)
+                && (!long_span || forbid_invalid_codepoints)
                 && codepoints != Some(text)
             {
                 pdf_font.set_codepoints(pdf_glyph, text.to_string(), g.location());
@@ -145,14 +151,16 @@ where
         let mut use_span = None;
         let mut count = 1;
 
-        let mut iter = self.slice.iter();
+        let mut iter = self.slice.iter().enumerate();
+        let range_at = |i: usize| self.slice.get(i).map(|g| g.text_range().clone());
 
         // Get the range of the first glyph, as well as whether it's
         // incompatible.
         let (first_range, first_incompatible) = func(
-            iter.next()?,
+            iter.next()?.1,
             self.context_color,
             None,
+            range_at(1),
             self.forbid_invalid_codepoints,
             self.font_container.borrow_mut(),
             self.text,
@@ -160,11 +168,12 @@ where
 
         let mut prev_range = first_range.clone();
 
-        for next in iter {
+        for (i, next) in iter {
             let (next_range, next_incompatible) = func(
                 next,
                 self.context_color,
                 Some(prev_range.clone()),
+                range_at(i + 1),
                 self.forbid_invalid_codepoints,
                 self.font_container.borrow_mut(),
                 self.text,
