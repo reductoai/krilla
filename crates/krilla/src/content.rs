@@ -56,6 +56,8 @@ pub(crate) struct ContentBuilder {
     /// A temporary buffer that's reused across the builder.
     scratch: Vec<u8>,
     pub(crate) active_marked_content: bool,
+    /// An artifact's `BMC`, written once something paints inside it.
+    lazy_bmc: Option<Vec<u8>>,
 }
 
 /// Stores either a device-specific color space,
@@ -83,13 +85,14 @@ impl ContentBuilder {
             bbox: None,
             scratch: Vec::new(),
             active_marked_content: false,
+            lazy_bmc: None,
         }
     }
 
     pub(crate) fn content_save_state(&mut self) {
-        self.content.save_state();
+        self.out().save_state();
 
-        if self.content.state_nesting_depth() > 28 {
+        if self.out().state_nesting_depth() > 28 {
             self.validation_errors
                 .insert(ValidationError::TooHighQNestingLevel);
         }
@@ -109,6 +112,13 @@ impl ContentBuilder {
         )
     }
 
+    fn out(&mut self) -> &mut Content {
+        if let Some(name) = self.lazy_bmc.take() {
+            self.content.begin_marked_content(Name(&name));
+        }
+        &mut self.content
+    }
+
     fn start_marked_content_prelude(&mut self) {
         if self.active_marked_content {
             panic!("can't start marked content twice");
@@ -120,7 +130,7 @@ impl ContentBuilder {
     #[track_caller]
     pub(crate) fn start_marked_content(&mut self, name: Name) {
         self.start_marked_content_prelude();
-        self.content.begin_marked_content(name);
+        self.lazy_bmc = Some(name.0.to_vec());
     }
 
     #[track_caller]
@@ -152,7 +162,9 @@ impl ContentBuilder {
             panic!("can't end marked content when none has been started");
         }
 
-        self.content.end_marked_content();
+        if self.lazy_bmc.take().is_none() {
+            self.content.end_marked_content();
+        }
         self.active_marked_content = false;
     }
 
@@ -368,15 +380,15 @@ impl ContentBuilder {
         );
 
         match clip_rule {
-            FillRule::NonZero => self.content.clip_nonzero(),
-            FillRule::EvenOdd => self.content.clip_even_odd(),
+            FillRule::NonZero => self.out().clip_nonzero(),
+            FillRule::EvenOdd => self.out().clip_even_odd(),
         };
 
-        self.content.end_path();
+        self.out().end_path();
     }
 
     pub(crate) fn pop_clip_path(&mut self) {
-        self.content.restore_state();
+        self.out().restore_state();
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -542,8 +554,8 @@ impl ContentBuilder {
         let font_name = self
             .rd_builder
             .register_resource(sc.register_font_identifier(font_identifier));
-        self.content.set_font(font_name.to_pdf_name(), size);
-        self.content.set_text_matrix(
+        self.out().set_font(font_name.to_pdf_name(), size);
+        self.out().set_text_matrix(
             Transform::from_row(1.0, 0.0, 0.0, -1.0, *cur_x, cur_y).to_pdf_transform(),
         );
 
@@ -591,6 +603,7 @@ impl ContentBuilder {
             .get_gid(ColoredGlyph::new(glyph.glyph_id(), context_color))
             .unwrap();
         self.scratch.clear();
+        self.out();
         let encoded = &mut self.scratch;
         pdf_glyph.encode_into(encoded);
         self.content.show(Str(encoded));
@@ -606,6 +619,7 @@ impl ContentBuilder {
         glyphs: &[impl Glyph],
     ) {
         self.scratch.clear();
+        self.out();
         let encoded = &mut self.scratch;
 
         let mut adjustment = 0.0;
@@ -777,7 +791,7 @@ impl ContentBuilder {
         }
 
         if reversed {
-            self.content.begin_marked_content(Name(b"ReversedChars"));
+            self.out().begin_marked_content(Name(b"ReversedChars"));
         }
 
         // Segment into glyph runs that can be encoded in one go using a PDF
@@ -799,11 +813,11 @@ impl ContentBuilder {
         }
 
         if reversed {
-            self.content.end_marked_content();
+            self.out().end_marked_content();
         }
 
         if fragment.actual_text().is_some() {
-            self.content.end_marked_content();
+            self.out().end_marked_content();
         }
     }
 
@@ -826,13 +840,13 @@ impl ContentBuilder {
             .unwrap();
 
         if fill_render_mode == TextRenderingMode::Fill || pdf_font.force_fill() {
-            self.content
+            self.out()
                 .set_text_rendering_mode(TextRenderingMode::Fill);
         } else if fill_render_mode == TextRenderingMode::FillStroke {
-            self.content
+            self.out()
                 .set_text_rendering_mode(TextRenderingMode::FillStroke);
         } else {
-            self.content
+            self.out()
                 .set_text_rendering_mode(TextRenderingMode::Stroke);
         }
 
@@ -1013,7 +1027,7 @@ impl ContentBuilder {
         let transform = self.cur_transform_with_root_transform();
 
         if transform != Transform::identity() {
-            self.content.transform(transform.to_pdf_transform());
+            self.out().transform(transform.to_pdf_transform());
         }
 
         let state = self.graphics_states.cur().ext_g_state().clone();
@@ -1022,12 +1036,12 @@ impl ContentBuilder {
             let ext = self.rd_builder.register_resource::<resource::ExtGState>(
                 sc.register_resourceable(chunk_container, state),
             );
-            self.content.set_parameters(ext.to_pdf_name());
+            self.out().set_parameters(ext.to_pdf_name());
         }
 
         op(self, sc, chunk_container);
 
-        self.content.restore_state();
+        self.out().restore_state();
         self.restore_graphics_state();
     }
 
@@ -1100,7 +1114,7 @@ impl ContentBuilder {
             InnerPaint::Color(c) => {
                 let cs = c.color_space(sc);
                 let color_space_resource = Self::cs_to_content_cs(self, sc, chunk_container, cs);
-                set_solid_fn(&mut self.content, color_space_resource, c);
+                set_solid_fn(self.out(), color_space_resource, c);
             }
             InnerPaint::LinearGradient(lg) => {
                 let (gradient_props, transform) = lg.clone().gradient_properties(bounds);
@@ -1131,7 +1145,7 @@ impl ContentBuilder {
                 let color_space = self.rd_builder.register_resource::<resource::Pattern>(
                     sc.register_resourceable(chunk_container, tiling_pattern),
                 );
-                set_pattern_fn(&mut self.content, color_space);
+                set_pattern_fn(self.out(), color_space);
             }
         }
     }
@@ -1250,24 +1264,24 @@ impl ContentBuilder {
         // Only write if they don't correspond to the default values as defined in the
         // PDF specification.
         if stroke.width != 1.0 {
-            self.content.set_line_width(stroke.width);
+            self.out().set_line_width(stroke.width);
         }
 
         if stroke.miter_limit != 10.0 {
-            self.content.set_miter_limit(stroke.miter_limit);
+            self.out().set_miter_limit(stroke.miter_limit);
         }
 
         if stroke.line_cap != LineCap::Butt {
-            self.content.set_line_cap(stroke.line_cap.to_pdf_line_cap());
+            self.out().set_line_cap(stroke.line_cap.to_pdf_line_cap());
         }
 
         if stroke.line_join != LineJoin::Miter {
-            self.content
+            self.out()
                 .set_line_join(stroke.line_join.to_pdf_line_join());
         }
 
         if let Some(stroke_dash) = &stroke.dash {
-            self.content
+            self.out()
                 .set_dash_pattern(stroke_dash.array.iter().copied(), stroke_dash.offset);
         }
     }
@@ -1275,7 +1289,7 @@ impl ContentBuilder {
     fn content_draw_path(&mut self, path_data: impl Iterator<Item = PathSegment>) {
         let segments: Vec<PathSegment> = path_data.collect();
         if let Some([x, y, w, h]) = axis_rect(&segments) {
-            self.content.rect(x, y, w, h);
+            self.out().rect(x, y, w, h);
             return;
         }
         let path_data = segments.into_iter();
@@ -1289,18 +1303,18 @@ impl ContentBuilder {
         for operation in path_data {
             match operation {
                 PathSegment::MoveTo(p) => {
-                    self.content.move_to(p.x, p.y);
+                    self.out().move_to(p.x, p.y);
                     p_prev = Some(p);
                 }
                 PathSegment::LineTo(p) => {
-                    self.content.line_to(p.x, p.y);
+                    self.out().line_to(p.x, p.y);
                     p_prev = Some(p);
                 }
                 PathSegment::QuadTo(p1, p2) => {
                     // Since PDF doesn't support quad curves, we need to convert them into
                     // cubic.
                     let prev = p_prev.unwrap();
-                    self.content.cubic_to(
+                    self.out().cubic_to(
                         calc(prev.x, p1.x),
                         calc(prev.y, p1.y),
                         calc(p2.x, p1.x),
@@ -1311,11 +1325,11 @@ impl ContentBuilder {
                     p_prev = Some(p2);
                 }
                 PathSegment::CubicTo(p1, p2, p3) => {
-                    self.content.cubic_to(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+                    self.out().cubic_to(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
                     p_prev = Some(p3);
                 }
                 PathSegment::Close => {
-                    self.content.close_path();
+                    self.out().close_path();
                 }
             };
         }
