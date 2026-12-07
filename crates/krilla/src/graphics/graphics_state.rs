@@ -246,6 +246,7 @@ impl GraphicsStates {
         // corresponding ContentBuilder into account, because we
         // want it to be in krilla coordinates, not in PDF
         // coordinates.
-        bbox.transform(self.cur().transform()).unwrap()
+        // Patched: a degenerate transform keeps the untransformed box instead of panicking.
+        bbox.transform(self.cur().transform()).unwrap_or(bbox)
     }
 }
