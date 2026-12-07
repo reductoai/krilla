@@ -1,5 +1,6 @@
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::ops::Range;
 
 use fontdb::Database;
 use krilla::color::rgb;
@@ -15,6 +16,98 @@ use usvg::{FontOpticalSizing, FontVariation, PaintOrder};
 
 use crate::util::{convert_fill, convert_stroke, UsvgTransformExt};
 use crate::{path, ProcessContext};
+
+/// Glyphs of one span that share a font and a linear transform, drawn as one text run.
+// Patched: upstream draws every glyph as its own text object, which PDF viewers snap
+// to whole pixels one glyph at a time.
+struct Run {
+    font: Font,
+    base: Transform,
+    text: String,
+    glyphs: Vec<KrillaGlyph>,
+    origins: Vec<(f32, f32)>,
+}
+
+fn same_linear(a: &Transform, b: &Transform) -> bool {
+    a.sx == b.sx && a.ky == b.ky && a.kx == b.kx && a.sy == b.sy
+}
+
+fn runs(span: &usvg::layout::Span, process_context: &mut ProcessContext) -> Vec<Run> {
+    let size = span.font_size.get();
+    let mut out: Vec<Run> = Vec::new();
+    for glyph in &span.positioned_glyphs {
+        let Some(font) = process_context.fonts.retrieve(span, glyph.font) else {
+            continue;
+        };
+        let upem = font.units_per_em();
+        // The text transform contains the scale transform `font_size / upem`; krilla
+        // applies the font size itself.
+        let transform = glyph
+            .transform()
+            .pre_concat(Transform::from_scale(upem / size, upem / size));
+        let joins = out
+            .last()
+            .is_some_and(|r| r.font == font && same_linear(&r.base, &transform));
+        if !joins {
+            out.push(Run {
+                font: font.clone(),
+                base: transform,
+                text: String::new(),
+                glyphs: Vec::new(),
+                origins: Vec::new(),
+            });
+        }
+        let run = out.last_mut().expect("run pushed above");
+        let Some(inverse) = run.base.invert() else {
+            out.pop();
+            continue;
+        };
+        let mut origin = usvg::tiny_skia_path::Point::from_xy(transform.tx, transform.ty);
+        inverse.map_point(&mut origin);
+        let start = run.text.len();
+        run.text.push_str(&glyph.text);
+        run.glyphs.push(KrillaGlyph::new(
+            GlyphId::new(glyph.id.0 as u32),
+            0.0,
+            0.0,
+            origin.y / size,
+            0.0,
+            Range { start, end: run.text.len() },
+            None,
+        ));
+        run.origins.push((origin.x, origin.y));
+    }
+    for run in &mut out {
+        let n = run.glyphs.len();
+        for i in 0..n.saturating_sub(1) {
+            run.glyphs[i].x_advance = (run.origins[i + 1].0 - run.origins[i].0) / size;
+        }
+        for g in &mut run.glyphs {
+            g.y_offset = -g.y_offset;
+        }
+    }
+    out
+}
+
+fn draw_run(
+    surface: &mut Surface,
+    span: &usvg::layout::Span,
+    run: &Run,
+    fill: Option<Fill>,
+    stroke: Option<Stroke>,
+    embed_text: bool,
+) {
+    surface.set_fill(fill);
+    surface.set_stroke(stroke);
+    surface.draw_glyphs(
+        Point::from_xy(run.origins[0].0, 0.0),
+        &run.glyphs,
+        run.font.clone(),
+        &run.text,
+        span.font_size.get(),
+        !embed_text,
+    );
+}
 
 /// Render a text into a surface.
 pub(crate) fn render(
@@ -35,29 +128,12 @@ pub(crate) fn render(
             path::render(underline, surface, process_context);
         }
 
-        for glyph in &span.positioned_glyphs {
-            // Ignore glyph if font can't be fetched.
-            let Some(font) = process_context.fonts.retrieve(span, glyph.font) else {
+        for run in runs(span, process_context) {
+            let Some(inverted) = run.base.invert() else {
                 continue;
             };
 
-            let upem = font.units_per_em();
-
-            // The text transform contains the scale transform `font_size / upem`, we need to invert that
-            // so we only get the raw transform to account for the glyph position, and the font size
-            // is being taken care of by krilla.
-            let transform = glyph.transform().pre_concat(Transform::from_scale(
-                upem / span.font_size.get(),
-                upem / span.font_size.get(),
-            ));
-
-            let Some(inverted) = transform.invert() else {
-                continue;
-            };
-
-            // We need to apply the inverse transform to fill/stroke because we don't
-            // want the paint to be affected by the transform applied to the glyph. See docs
-            // of `convert_paint`.
+            // The paint must not follow the glyph transform; see `convert_paint`.
             let fill = span
                 .fill
                 .as_ref()
@@ -68,74 +144,26 @@ pub(crate) fn render(
                 .as_ref()
                 .map(|s| convert_stroke(s, surface.stream_builder(), process_context, inverted));
 
-            let draw_op = |s: &mut Surface,
-                           fill: Option<Fill>,
-                           stroke: Option<Stroke>,
-                           font: Font,
-                           embed_text: bool| {
-                s.set_fill(fill);
-                s.set_stroke(stroke);
-
-                s.draw_glyphs(
-                    Point::from_xy(0.0, 0.0),
-                    &[KrillaGlyph::new(
-                        GlyphId::new(glyph.id.0 as u32),
-                        // Don't care about those, since we render only one glyph.
-                        0.0,
-                        0.0,
-                        0.0,
-                        0.0,
-                        0..glyph.text.len(),
-                        None,
-                    )],
-                    font,
-                    &glyph.text,
-                    span.font_size.get(),
-                    !embed_text,
-                );
-            };
-
-            surface.push_transform(&transform.to_krilla());
+            let embed = process_context.svg_settings.embed_text;
+            surface.push_transform(&run.base.to_krilla());
 
             if fill.is_none() && stroke.is_none() {
-                // Emulate invisible glyph by drawing it with an opacity of zero.
-                draw_op(
-                    surface,
-                    Some(Fill {
-                        paint: rgb::Color::new(0, 0, 0).into(),
-                        opacity: NormalizedF32::ZERO,
-                        rule: Default::default(),
-                    }),
-                    None,
-                    font,
-                    process_context.svg_settings.embed_text,
-                )
+                // Emulate invisible glyphs by drawing them with an opacity of zero.
+                let clear = Fill {
+                    paint: rgb::Color::new(0, 0, 0).into(),
+                    opacity: NormalizedF32::ZERO,
+                    rule: Default::default(),
+                };
+                draw_run(surface, span, &run, Some(clear), None, embed);
             } else if matches!(span.paint_order, PaintOrder::FillAndStroke)
                 || fill.is_none()
                 || stroke.is_none()
             {
-                draw_op(
-                    surface,
-                    fill,
-                    stroke,
-                    font.clone(),
-                    process_context.svg_settings.embed_text,
-                );
+                draw_run(surface, span, &run, fill, stroke, embed);
             } else {
-                // Paint order stroke and fill, and we have BOTH, a fill and
-                // stroke.
-
-                // We always draw the text outlined in this case, so that
-                // text won't be embedded twice.
-                draw_op(surface, None, stroke, font.clone(), false);
-
-                draw_op(
-                    surface,
-                    fill,
-                    None,
-                    font.clone(),
-                    process_context.svg_settings.embed_text,
-                );
+                // Stroke outlined first so the text is not embedded twice.
+                draw_run(surface, span, &run, None, stroke, false);
+                draw_run(surface, span, &run, fill, None, embed);
             }
 
             surface.pop();
