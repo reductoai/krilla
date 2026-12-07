@@ -557,6 +557,9 @@ impl TagKind {
             Self::TFoot(_) => write_kind_compat(sc, struct_elem, StructRole2::TFoot),
             Self::Span(_) => write_kind_compat(sc, struct_elem, StructRole2::Span),
             Self::InlineQuote(_) => write_kind_1_7(struct_elem, StructRole::Quote),
+            Self::Note(_) if pdf_version >= PdfVersion::Pdf20 => {
+                struct_elem.kind_2(StructRole2::FENote, sc.pdf2_ns.ssn_ref);
+            }
             Self::Note(_) => write_kind_1_7(struct_elem, StructRole::Note),
             Self::Reference(_) => write_kind_1_7(struct_elem, StructRole::Reference),
             Self::BibEntry(_) => write_kind_1_7(struct_elem, StructRole::BibEntry),
