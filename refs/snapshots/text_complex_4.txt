@@ -84,7 +84,7 @@ endobj
 
 8 0 obj
 <<
-  /Length 956
+  /Length 804
   /Type /CMap
   /WMode 0
 >>
@@ -111,25 +111,19 @@ end def
 1 begincodespacerange
 <0000> <FFFF>
 endcodespacerange
-19 beginbfchar
+13 beginbfchar
 <0001> <0905>
 <0002> <0928094D>
-<0003> <093509470951>
-<0006> <0928093E09010952>
+<0003> <0935>
+<0006> <0928>
 <000A> <0020>
-<000B> <09390951>
-<000C> <0935093F0952>
-<000D> <0926094D092F0941>
-<000F> <0924094B0951>
-<0011> <092E0952>
+<0011> <092E>
 <0012> <09300941>
 <0013> <091C>
 <0014> <091C094D>
-<0015> <091D0951>
 <0017> <0930>
 <0018> <092D>
 <001A> <0924094D>
-<001B> <0926093F0952>
 <001E> <0965>
 endbfchar
 endcmap
@@ -239,7 +233,7 @@ endobj
 
 10 0 obj
 <<
-  /Length 2791
+  /Length 2490
 >>
 stream
 q
@@ -353,27 +347,7 @@ EMC
 0 Tr
 /f0 10 Tf
 1 0 0 -1 119.66 50 Tm
-(\000\027) Tj
-/Span <<
-  /ActualText <FEFF0935>
->> BDC
-0 Tr
-/f0 10 Tf
-1 0 0 -1 123.75 50 Tm
-(\000\003) Tj
-EMC
-0 Tr
-/f0 10 Tf
-1 0 0 -1 129.31 50 Tm
-[(\000\n\000\030)] TJ
-/Span <<
-  /ActualText <FEFF0928>
->> BDC
-0 Tr
-/f0 10 Tf
-1 0 0 -1 138.94 50 Tm
-(\000\006) Tj
-EMC
+[(\000\027\000\003\000\n\000\030\000\006)] TJ
 /Span <<
   /ActualText <FEFF09300951>
 >> BDC
@@ -393,15 +367,7 @@ EMC
 0 Tr
 /f0 10 Tf
 1 0 0 -1 154.28 50 Tm
-[(\000\n\000\032)] TJ
-/Span <<
-  /ActualText <FEFF092E>
->> BDC
-0 Tr
-/f0 10 Tf
-1 0 0 -1 159.69 50 Tm
-(\000\021) Tj
-EMC
+[(\000\n\000\032) 68 (\000\021)] TJ
 /Span <<
   /ActualText <FEFF0928093E0951>
 >> BDC
@@ -461,15 +427,15 @@ xref
 0000001087 00000 n
 0000001203 00000 n
 0000001321 00000 n
-0000002356 00000 n
-0000008568 00000 n
-0000011415 00000 n
+0000002204 00000 n
+0000008416 00000 n
+0000010962 00000 n
 trailer
 <<
   /Size 12
   /Root 11 0 R
-  /ID [(47iajS6nmi5OIZYDypyo/Q==) (47iajS6nmi5OIZYDypyo/Q==)]
+  /ID [(vyVBmzNq9uhI9HcE78b/Kg==) (vyVBmzNq9uhI9HcE78b/Kg==)]
 >>
 startxref
-11470
+11017
 %%EOF

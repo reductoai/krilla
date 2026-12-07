@@ -84,7 +84,7 @@ endobj
 
 8 0 obj
 <<
-  /Length 772
+  /Length 717
   /Type /CMap
   /WMode 0
 >>
@@ -111,16 +111,13 @@ end def
 1 begincodespacerange
 <0000> <FFFF>
 endcodespacerange
-11 beginbfchar
+8 beginbfchar
 <0001> <092F>
 <0002> <0939>
 <0003> <0020>
-<0004> <09150941>
 <0006> <091B>
 <0007> <091C>
-<0008> <091F093F>
 <000A> <0932>
-<000B> <092A093E>
 <000D> <0920>
 <000F> <002E>
 endbfchar
@@ -287,15 +284,15 @@ xref
 0000000981 00000 n
 0000001097 00000 n
 0000001211 00000 n
-0000002062 00000 n
-0000006466 00000 n
-0000007301 00000 n
+0000002007 00000 n
+0000006411 00000 n
+0000007246 00000 n
 trailer
 <<
   /Size 12
   /Root 11 0 R
-  /ID [(UECOyFz5lZaH3l/ZXWakqg==) (UECOyFz5lZaH3l/ZXWakqg==)]
+  /ID [(Pz2cxXHTsJ98ygU4GUvrog==) (Pz2cxXHTsJ98ygU4GUvrog==)]
 >>
 startxref
-7356
+7301
 %%EOF

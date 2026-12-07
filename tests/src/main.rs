@@ -880,6 +880,7 @@ pub(crate) fn svg_impl(name: &str, renderer: Backend, ignore_renderer: bool) {
 pub fn default() -> SerializeSettings {
     SerializeSettings {
         render_svg_glyph_fn: render_svg_glyph,
+        map_every_glyph: false,
         ..Default::default()
     }
 }
@@ -895,6 +896,7 @@ pub fn settings_1() -> SerializeSettings {
         enable_tagging: true,
         configuration: Configuration::default(),
         render_svg_glyph_fn: render_svg_glyph,
+        map_every_glyph: false,
     }
 }
 
