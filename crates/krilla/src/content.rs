@@ -1273,6 +1273,12 @@ impl ContentBuilder {
     }
 
     fn content_draw_path(&mut self, path_data: impl Iterator<Item = PathSegment>) {
+        let segments: Vec<PathSegment> = path_data.collect();
+        if let Some([x, y, w, h]) = axis_rect(&segments) {
+            self.content.rect(x, y, w, h);
+            return;
+        }
+        let path_data = segments.into_iter();
         // Taken from resvg
         fn calc(n1: f32, n2: f32) -> f32 {
             (n1 + n2 * 2.0) / 3.0
@@ -1314,6 +1320,21 @@ impl ContentBuilder {
             };
         }
     }
+}
+
+/// docx-rust patch: a closed axis-aligned quad that returns to its start as `re`. PDFium snaps
+/// an `re` fill to whole pixels but antialiases the same outline drawn with `m`/`l`, so Word's
+/// hairline bands need it; a four-point outline (a shape's) stays a path.
+fn axis_rect(segments: &[PathSegment]) -> Option<[f32; 4]> {
+    let pts: Vec<_> = match segments {
+        [PathSegment::MoveTo(a), PathSegment::LineTo(b), PathSegment::LineTo(c), PathSegment::LineTo(d), PathSegment::LineTo(e), PathSegment::Close]
+            if e == a => vec![*a, *b, *c, *d],
+        _ => return None,
+    };
+    let [a, b, c, d] = [pts[0], pts[1], pts[2], pts[3]];
+    let ok = a.y == b.y && b.x == c.x && c.y == d.y && d.x == a.x && a.x != b.x && b.y != c.y;
+    let cents = |v: f64| ((v * 1e4).round() / 1e4) as f32;
+    ok.then(|| [a.x, a.y, cents(c.x as f64 - a.x as f64), cents(c.y as f64 - a.y as f64)])
 }
 
 // Note that this isn't a 100% accurate calculation, it can overestimate (and in a few cases
