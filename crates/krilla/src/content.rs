@@ -724,9 +724,8 @@ impl ContentBuilder {
                         glyphs,
                         text,
                         reversed,
-                        sc.serialize_settings()
-                            .validators()
-                            .requires_codepoint_mappings(),
+                        sc.serialize_settings().validators().requires_codepoint_mappings()
+                            || sc.serialize_settings().map_every_glyph,
                         context_color,
                         font_container.clone(),
                     );
