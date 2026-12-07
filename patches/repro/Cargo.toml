@@ -1,0 +1,23 @@
+# Repros for the patches of this fork; a workspace of its own, so the crates above do not see it.
+[package]
+name = "krilla-patch-repro"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "repro"
+path = "main.rs"
+
+[features]
+default = ["fork"]
+# Off for an upstream checkout, which lacks the API that patches 13 to 15 add.
+fork = []
+
+[dependencies]
+krilla = { path = "../../crates/krilla", features = ["raster-images"] }
+krilla-svg = { path = "../../crates/krilla-svg" }
+png = "0.18"
+usvg = "0.47"
+
+[workspace]
