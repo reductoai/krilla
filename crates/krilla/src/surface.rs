@@ -619,9 +619,13 @@ impl Drop for Surface<'_> {
             None => 0,
         };
 
-        assert!(self.bd.sub_builders.is_empty());
-        assert!(self.push_instructions.is_empty());
-        assert!(!root_builder.active_marked_content);
+        // Patched: a panic mid-paint unwinds through here with pushes open; a second
+        // panic would abort the process instead of letting the caller catch the first.
+        if !std::thread::panicking() {
+            assert!(self.bd.sub_builders.is_empty());
+            assert!(self.push_instructions.is_empty());
+            assert!(!root_builder.active_marked_content);
+        }
 
         (self.finish_fn)(root_builder.finish(self.sc), num_mcids)
     }
