@@ -39,7 +39,10 @@ pub(crate) fn draw_glyph(
     // if that succeeds do we iterate over the bytecode to draw onto the canvas.
 
     let colr_glyphs = font.font_ref().color_glyphs();
-    let colr_glyph = colr_glyphs.get(glyph.to_skrifa())?;
+    // docx-rust patch: Word paints a face's flat COLRv0 layers even where COLRv1 exists.
+    let colr_glyph = colr_glyphs
+        .get_with_format(glyph.to_skrifa(), skrifa::color::ColorGlyphFormat::ColrV0)
+        .or_else(|| colr_glyphs.get(glyph.to_skrifa()))?;
 
     let mut colr_canvas = ColrBuilder::new(font.clone(), context_color);
     colr_glyph
