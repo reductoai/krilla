@@ -850,7 +850,8 @@ impl SerializeContext {
                 // PDF 2.0 standard structure namespace
                 namespaces.item(self.pdf2_ns.ssn_ref);
                 let mut ns_chunk = self.new_chunk();
-                ns_chunk.namespace(self.pdf2_ns.ssn_ref).pdf_2_ns();
+                // ISO 32000-2 14.8.6 names http://iso.org/pdf2/ssn; pdf-writer writes another URI.
+                ns_chunk.namespace(self.pdf2_ns.ssn_ref).ns(TextStr("http://iso.org/pdf2/ssn"));
                 sub_chunks.push(ns_chunk);
 
                 // Custom krilla namspace
