@@ -783,10 +783,15 @@ impl ContentBuilder {
         reversed: bool,
     ) {
         if let Some(text) = fragment.actual_text() {
+            // Patched: PDF/UA bars private-use code points from `ActualText`.
+            let heard: String = match sc.serialize_settings().map_every_glyph {
+                true => text.chars().filter(|&c| !matches!(c as u32, 0xE000..=0xF8FF | 0xF0000..=0xFFFFD | 0x100000..=0x10FFFD)).collect(),
+                false => text.to_owned(),
+            };
             let mut actual_text = self
                 .content
                 .begin_marked_content_with_properties(Name(b"Span"));
-            actual_text.properties().actual_text(TextStr(text));
+            actual_text.properties().actual_text(TextStr(&heard));
         }
 
         if reversed {
